@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Grateful Dead Year Guesser</title>
+    <style>
+        body {
+            font-family: 'Arial', sans-serif;
+            margin: 0;
+            padding: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            min-height: 100vh;
+        }
+        
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+            text-align: center;
+        }
+        
+        h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+        }
+        
+        .subtitle {
+            font-size: 1.2em;
+            opacity: 0.9;
+            margin-bottom: 30px;
+        }
+        
+        .test-section {
+            background: rgba(255,255,255,0.1);
+            padding: 20px;
+            border-radius: 10px;
+            margin: 20px 0;
+            backdrop-filter: blur(10px);
+        }
+        
+        button {
+            background: #ff6b6b;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            font-size: 16px;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            margin: 10px;
+        }
+        
+        button:hover {
+            background: #ff5252;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px rgba(0,0,0,0.2);
+        }
+        
+        button:disabled {
+            background: #666;
+            cursor: not-allowed;
+            transform: none;
+        }
+        
+        .loading {
+            color: #ffd93d;
+            font-style: italic;
+        }
+        
+        .success {
+            color: #4caf50;
+        }
+        
+        .error {
+            color: #ff6b6b;
+        }
+        
+        .result-box {
+            background: rgba(0,0,0,0.2);
+            padding: 15px;
+            border-radius: 8px;
+            margin: 15px 0;
+            text-align: left;
+        }
+        
+        .audio-player {
+            margin: 20px 0;
+        }
+        
+        audio {
+            width: 100%;
+            max-width: 400px;
+        }
+        
+        .year-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(60px, 1fr));
+            gap: 10px;
+            margin: 20px 0;
+            max-width: 600px;
+            margin-left: auto;
+            margin-right: auto;
+        }
+        
+        .year-btn {
+            padding: 8px;
+            font-size: 14px;
+            background: rgba(255,255,255,0.2);
+            border: 2px solid transparent;
+        }
+        
+        .year-btn:hover {
+            border-color: #ffd93d;
+        }
+        
+        .year-btn.selected {
+            background: #ffd93d;
+            color: #333;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎵 Grateful Dead Year Guesser</h1>
+        <p class="subtitle">Test the Archive.org API Integration</p>
+        
+        <div class="test-section">
+            <h3>Archive.org Connection Test</h3>
+            <button id="testConnectionBtn" onclick="testConnection()">Test Archive.org Connection</button>
+            <div id="connectionResult"></div>
+        </div>
+        
+        <div class="test-section">
+            <h3>Random Show Test</h3>
+            <button id="getRandomShowBtn" onclick="getRandomShow()">Get Random Grateful Dead Show (MP3/OGG)</button>
+            <div id="randomShowResult"></div>
+            <div id="audioPlayer" class="audio-player" style="display: none;">
+                <audio id="audioElement" controls>
+                    Your browser does not support the audio element.
+                </audio>
+                <div id="showInfo"></div>
+                <div id="yearSelection" style="display: none;">
+                    <h4>Guess the Year:</h4>
+                    <div id="yearGrid" class="year-grid"></div>
+                    <button id="submitGuessBtn" onclick="submitGuess()" disabled>Submit Guess</button>
+                    <div id="guessResult"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let currentShow = null;
+        let selectedYear = null;
+
+        async function testConnection() {
+            const btn = document.getElementById('testConnectionBtn');
+            const result = document.getElementById('connectionResult');
+            
+            btn.disabled = true;
+            btn.textContent = 'Testing...';
+            result.innerHTML = '<div class="loading">🔄 Testing connection to Archive.org...</div>';
+            
+            try {
+                const response = await fetch('/api/test-archive');
+                const data = await response.json();
+                
+                if (data.success) {
+                    result.innerHTML = `
+                        <div class="success">✅ ${data.message}</div>
+                        <div class="result-box">
+                            <strong>Total Shows Found:</strong> ${data.totalShows.toLocaleString()}<br>
+                            <strong>Sample Shows:</strong><br>
+                            ${data.sampleShows.map(show => 
+                                `• ${show.title} (${show.year || 'Unknown year'})`
+                            ).join('<br>')}
+                        </div>
+                    `;
+                } else {
+                    result.innerHTML = `<div class="error">❌ ${data.message}</div>`;
+                }
+            } catch (error) {
+                result.innerHTML = `<div class="error">❌ Network error: ${error.message}</div>`;
+            }
+            
+            btn.disabled = false;
+            btn.textContent = 'Test Archive.org Connection';
+        }
+
+        async function getRandomShow() {
+            const btn = document.getElementById('getRandomShowBtn');
+            const result = document.getElementById('randomShowResult');
+            const audioPlayer = document.getElementById('audioPlayer');
+            
+            btn.disabled = true;
+            btn.textContent = 'Loading...';
+            result.innerHTML = '<div class="loading">🎲 Getting random show (MP3/OGG)...</div>';
+            audioPlayer.style.display = 'none';
+            
+            try {
+                const response = await fetch('/api/random-show');
+                const data = await response.json();
+                
+                if (data.error) {
+                    throw new Error(data.error);
+                }
+                
+                currentShow = data;
+                
+                result.innerHTML = `
+                    <div class="success">✅ Random browser-compatible show loaded!</div>
+                    <div class="result-box">
+                        <strong>Show:</strong> ${data.title}<br>
+                        <strong>Date:</strong> ${data.date}<br>
+                        <strong>Archive ID:</strong> ${data.identifier}<br>
+                        <strong>Audio File:</strong> ${data.audioFile.name} (${data.audioFile.format})<br>
+                        <strong>File Size:</strong> ${(data.audioFile.size / 1024 / 1024).toFixed(2)} MB<br>
+                        <strong>Compatible Files:</strong> ${data.totalFiles}
+                    </div>
+                `;
+                
+                // Set up audio player
+                const audioElement = document.getElementById('audioElement');
+                const showInfo = document.getElementById('showInfo');
+                
+                // Use proxy URL for better CORS handling
+                audioElement.src = data.audioFile.proxyUrl;
+                
+                // Add event handlers
+                audioElement.onloadstart = function() {
+                    console.log('Audio loading started');
+                    showInfo.innerHTML += '<p style="color: #4caf50;">🔄 Loading MP3...</p>';
+                };
+                
+                audioElement.oncanplay = function() {
+                    console.log('MP3 ready to play');
+                    const loadingMsgs = showInfo.querySelectorAll('p');
+                    loadingMsgs.forEach(msg => {
+                        if (msg.textContent.includes('Loading')) {
+                            msg.innerHTML = '<span style="color: #4caf50;">✅ MP3 ready to play!</span>';
+                        }
+                    });
+                };
+                
+                audioElement.onerror = function() {
+                    console.error('MP3 failed to load');
+                    const errorMsg = document.createElement('p');
+                    errorMsg.style.color = '#ff6b6b';
+                    errorMsg.innerHTML = '❌ MP3 playback failed. Please try another show.';
+                    showInfo.appendChild(errorMsg);
+                };
+                
+                showInfo.innerHTML = `
+                    <p><strong>Now Playing:</strong> ${data.title}</p>
+                    <p><strong>File:</strong> ${data.audioFile.name} (MP3)</p>
+                    <p><strong>Size:</strong> ${(data.audioFile.size / 1024 / 1024).toFixed(2)} MB</p>
+                `;
+                
+                audioPlayer.style.display = 'block';
+                setupYearSelection();
+                
+            } catch (error) {
+                result.innerHTML = `<div class="error">❌ Error: ${error.message}</div>`;
+            }
+            
+            btn.disabled = false;
+            btn.textContent = 'Get Random Grateful Dead Show (MP3)';
+        }
+
+        function setupYearSelection() {
+            const yearSelection = document.getElementById('yearSelection');
+            const yearGrid = document.getElementById('yearGrid');
+            
+            // Generate year buttons (1965-1995)
+            yearGrid.innerHTML = '';
+            for (let year = 1965; year <= 1995; year++) {
+                const btn = document.createElement('button');
+                btn.textContent = year;
+                btn.className = 'year-btn';
+                btn.onclick = () => selectYear(year);
+                yearGrid.appendChild(btn);
+            }
+            
+            yearSelection.style.display = 'block';
+            selectedYear = null;
+            document.getElementById('submitGuessBtn').disabled = true;
+        }
+
+        function selectYear(year) {
+            // Remove previous selection
+            document.querySelectorAll('.year-btn').forEach(btn => {
+                btn.classList.remove('selected');
+            });
+            
+            // Add selection to clicked button
+            event.target.classList.add('selected');
+            selectedYear = year;
+            document.getElementById('submitGuessBtn').disabled = false;
+        }
+
+        function submitGuess() {
+            if (!selectedYear || !currentShow) return;
+            
+            const result = document.getElementById('guessResult');
+            const correctYear = currentShow.correctYear;
+            
+            if (selectedYear == correctYear) {
+                result.innerHTML = `
+                    <div class="success">
+                        🎉 Correct! The show was from ${correctYear}!
+                    </div>
+                `;
+            } else {
+                result.innerHTML = `
+                    <div class="error">
+                        ❌ Wrong! You guessed ${selectedYear}, but the correct year was ${correctYear}.
+                    </div>
+                `;
+            }
+            
+            // Disable further guessing
+            document.getElementById('submitGuessBtn').disabled = true;
+            document.querySelectorAll('.year-btn').forEach(btn => {
+                btn.disabled = true;
+                if (btn.textContent == correctYear) {
+                    btn.style.background = '#4caf50';
+                    btn.style.color = 'white';
+                }
+            });
+        }
+    </script>
+</body>
+</html>
